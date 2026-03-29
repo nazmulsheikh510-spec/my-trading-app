@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary 5-Step Strategy</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 10px; }
+        .card { background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 380px; text-align: center; }
+        .header { display: flex; justify-content: space-between; margin-bottom: 15px; align-items: center; }
+        .level-tag { background: #e8f0fe; color: #1a73e8; padding: 5px 12px; border-radius: 15px; font-weight: bold; font-size: 14px; }
+        .currency-btn { background: #fff; border: 1px solid #1a73e8; color: #1a73e8; padding: 5px 10px; border-radius: 10px; cursor: pointer; font-size: 12px; }
+        .balance-box { background: #202124; color: white; padding: 15px; border-radius: 15px; margin-bottom: 15px; }
+        .balance-amount { font-size: 26px; font-weight: bold; }
+        .stake-area { background: #f8f9fa; padding: 20px; border-radius: 15px; margin-bottom: 20px; border: 2px solid #1a73e8; }
+        .next-amount { font-size: 42px; font-weight: bold; color: #1a73e8; margin: 5px 0; }
+        .btn-container { display: flex; gap: 10px; }
+        button { flex: 1; padding: 18px; border: none; border-radius: 12px; cursor: pointer; font-size: 18px; font-weight: bold; color: white; transition: 0.2s; }
+        .win-btn { background: #27ae60; }
+        .loss-btn { background: #e74c3c; }
+        .reset-btn { background: #f1f3f4; color: #5f6368; width: 100%; margin-top: 15px; padding: 8px; border-radius: 8px; border: none; font-size: 12px; }
+        #log { font-size: 13px; margin-top: 10px; font-weight: bold; min-height: 18px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="header">
+        <div class="level-tag" id="levelDisplay">সাইকেল: ১/৫</div>
+        <div class="currency-btn" onclick="toggleCurrency()" id="currBtn">Switch to ৳ BDT</div>
+    </div>
+    
+    <div style="text-align:left; margin-bottom:10px;">
+        <label style="font-size:11px; font-weight:bold; color:#666;">আপনার মূলধন সেট করুন:</label>
+        <input type="number" id="initCap" value="100" style="width:100%; padding:10px; border-radius:8px; border:1px solid #ddd; box-sizing:border-box;" oninput="manualReset()">
+    </div>
+
+    <div class="balance-box">
+        <div style="font-size: 11px; opacity: 0.7;">লাইভ ব্যালেন্স</div>
+        <div class="balance-amount" id="liveBalance">$100.00</div>
+    </div>
+    
+    <div class="stake-area">
+        <div id="stepName" style="font-size:12px; color:#1a73e8; font-weight:bold;">১ম ট্রেড (Target: 2 Wins)</div>
+        <div class="next-amount" id="stakeDisplay">$2.00</div>
+        <div id="log" style="color:#555;">সেশন শুরু করুন</div>
+    </div>
+
+    <div class="btn-container">
+        <button class="win-btn" onclick="handleWin()">WIN</button>
+        <button class="loss-btn" onclick="handleLoss()">LOSS</button>
+    </div>
+    
+    <button class="reset-btn" onclick="manualReset()">সব রিসেট করুন</button>
+</div>
+
+<script>
+    let currentBalance = 100.00;
+    let payout = 0.85; 
+    let currency = "USD"; 
+    let cycle = 1;
+    let winStreak = 0; 
+    let isRecoveryMode = false;
+    let lastLossTotal = 0;
+    let baseStake = 0;
+
+    function toggleCurrency() {
+        if (currency === "USD") {
+            currency = "BDT";
+            document.getElementById('currBtn').innerText = "Switch to $ USD";
+            currentBalance *= 120;
+        } else {
+            currency = "USD";
+            document.getElementById('currBtn').innerText = "Switch to ৳ BDT";
+            currentBalance /= 120;
+        }
+        manualReset();
+    }
+
+    function updateUI() {
+        let symbol = (currency === "USD") ? "$" : "৳";
+        document.getElementById('liveBalance').innerText = symbol + " " + currentBalance.toLocaleString(undefined, {minimumFractionDigits: 2});
+        document.getElementById('levelDisplay').innerText = "সাইকেল: " + cycle + "/5";
+
+        let nextStake;
+        if (isRecoveryMode) {
+            nextStake = lastLossTotal / payout;
+            document.getElementById('stepName').innerText = "লস রিকভারি মোড (Break-even)";
+            document.getElementById('stepName').style.color = "red";
+        } else {
+            baseStake = currentBalance / 50;
+            if (winStreak === 1) {
+                nextStake = baseStake + (baseStake * payout); // ১ম উইনের পর কম্পাউন্ডিং
+                document.getElementById('stepName').innerText = "২য় ট্রেড (কম্পাউন্ডিং)";
+                document.getElementById('stepName').style.color = "green";
+            } else {
+                nextStake = baseStake;
+                document.getElementById('stepName').innerText = "১ম ট্রেড (Level " + cycle + ")";
+                document.getElementById('stepName').style.color = "#1a73e8";
+            }
+        }
+
+        document.getElementById('stakeDisplay').innerText = symbol + " " + nextStake.toFixed(2);
+    }
+
+    function handleWin() {
+        let amountStr = document.getElementById('stakeDisplay').innerText;
+        let amount = parseFloat(amountStr.replace(/[^\d.]/g, ''));
+        currentBalance += (amount * payout);
+
+        if (isRecoveryMode) {
+            isRecoveryMode = false;
+            lastLossTotal = 0;
+            document.getElementById('log').innerText = "রিকভারি সফল! লেভেলে ফিরে যান।";
+        } else {
+            winStreak++;
+            if (winStreak === 2) {
+                winStreak = 0;
+                cycle++;
+                if (cycle > 5) cycle = 1; // ৫ সাইকেল শেষ হলে আবার ১ থেকে
+                document.getElementById('log').innerText = "দারুণ! সাইকেল সফল হয়েছে।";
+            } else {
+                document.getElementById('log').innerText = "১ম উইন! ২য় ট্রেডটি করুন।";
+            }
+        }
+        updateUI();
+    }
+
+    function handleLoss() {
+        let amountStr = document.getElementById('stakeDisplay').innerText;
+        let amount = parseFloat(amountStr.replace(/[^\d.]/g, ''));
+        currentBalance -= amount;
+
+        if (!isRecoveryMode) {
+            lastLossTotal = amount;
+            isRecoveryMode = true;
+            winStreak = 0; // লস হলে স্ট্রিক রিসেট
+            document.getElementById('log').innerText = "লস হয়েছে। রিকভারি শুরু।";
+        } else {
+            lastLossTotal += amount;
+            document.getElementById('log').innerText = "আবার লস! রিকভারি অ্যামাউন্ট বেড়েছে।";
+        }
+        updateUI();
+    }
+
+    function manualReset() {
+        currentBalance = parseFloat(document.getElementById('initCap').value) || 0;
+        cycle = 1;
+        winStreak = 0;
+        isRecoveryMode = false;
+        lastLossTotal = 0;
+        document.getElementById('log').innerText = "সেশন রিসেট হয়েছে।";
+        updateUI();
+    }
+
+    updateUI();
+</script>
+
+</body>
+</html>
