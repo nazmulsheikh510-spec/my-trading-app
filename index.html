@@ -76,80 +76,164 @@
         }
         manualReset();
     }
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary 6-Win Survival Strategy</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 10px; }
+        .card { background: #1e293b; padding: 25px; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); width: 100%; max-width: 380px; text-align: center; border: 1px solid #334155; }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .stat-item { background: #0f172a; padding: 10px; border-radius: 12px; border: 1px solid #334155; }
+        .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+        .stat-value { font-size: 18px; font-weight: bold; }
+        .val-win { color: #22c55e; }
+        .val-loss { color: #ef4444; }
+        .val-total { color: #38bdf8; }
+
+        .settings-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        .input-group { flex: 1; text-align: left; }
+        label { font-size: 11px; color: #94a3b8; margin-bottom: 5px; display: block; }
+        input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+
+        .balance-box { background: #000; padding: 15px; border-radius: 15px; margin-bottom: 20px; border: 1px solid #38bdf8; }
+        .balance-amount { font-size: 28px; font-weight: bold; color: #38bdf8; }
+        
+        .stake-area { background: #334155; padding: 20px; border-radius: 15px; margin-bottom: 20px; border-bottom: 4px solid #38bdf8; }
+        .next-amount { font-size: 42px; font-weight: bold; color: #fff; margin: 5px 0; }
+        
+        .btn-container { display: flex; gap: 15px; }
+        button { flex: 1; padding: 18px; border: none; border-radius: 12px; cursor: pointer; font-size: 18px; font-weight: bold; color: white; transition: 0.3s; }
+        .win-btn { background: #22c55e; }
+        .loss-btn { background: #ef4444; }
+        
+        #log { font-size: 13px; margin-top: 15px; font-weight: bold; min-height: 20px; color: #38bdf8; }
+        .reset-btn { background: transparent; color: #94a3b8; width: 100%; margin-top: 15px; border: none; font-size: 12px; text-decoration: underline; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="stats-grid">
+        <div class="stat-item">
+            <div class="stat-label">ট্রেড</div>
+            <div class="stat-value val-total" id="totalTrades">0</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">উইন (W)</div>
+            <div class="stat-value val-win" id="winCount">0</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">লস (L)</div>
+            <div class="stat-value val-loss" id="lossCount">0</div>
+        </div>
+    </div>
+
+    <div class="settings-row">
+        <div class="input-group">
+            <label>মূলধন ($)</label>
+            <input type="number" id="initCap" value="100" oninput="manualReset()">
+        </div>
+        <div class="input-group">
+            <label>পে-আউট (%)</label>
+            <input type="number" id="payoutInput" value="85" oninput="updateUI()">
+        </div>
+    </div>
+
+    <div class="balance-box">
+        <div style="font-size: 10px; opacity: 0.7;">লাইভ ব্যালেন্স</div>
+        <div class="balance-amount" id="liveBalance">$100.00</div>
+    </div>
+    
+    <div class="stake-area">
+        <div id="stepName" style="font-size: 12px;">১ম ট্রেড (রিস্ক: ১/৫০)</div>
+        <div class="next-amount" id="stakeDisplay">$2.00</div>
+        <div id="log">লক্ষ্য: ৩টি সফল স্ট্রিক (৬ উইন)</div>
+    </div>
+
+    <div class="btn-container">
+        <button class="win-btn" onclick="handleWin()">WIN</button>
+        <button class="loss-btn" onclick="handleLoss()">LOSS</button>
+    </div>
+    
+    <button class="reset-btn" onclick="manualReset()">রিসেট সেশন</button>
+</div>
+
+<script>
+    let currentBalance = 100.00;
+    let winStreak = 0; 
+    let totalWinCount = 0;
+    let totalLossCount = 0;
+    let totalTradeCount = 0;
 
     function updateUI() {
-        let symbol = (currency === "USD") ? "$" : "৳";
-        document.getElementById('liveBalance').innerText = symbol + " " + currentBalance.toLocaleString(undefined, {minimumFractionDigits: 2});
-        document.getElementById('levelDisplay').innerText = "সাইকেল: " + cycle + "/5";
+        let payoutFactor = (parseFloat(document.getElementById('payoutInput').value) || 0) / 100;
+        document.getElementById('liveBalance').innerText = "$" + currentBalance.toFixed(2);
+        document.getElementById('totalTrades').innerText = totalTradeCount;
+        document.getElementById('winCount').innerText = totalWinCount;
+        document.getElementById('lossCount').innerText = totalLossCount;
 
+        let baseStake = currentBalance / 50;
         let nextStake;
-        if (isRecoveryMode) {
-            nextStake = lastLossTotal / payout;
-            document.getElementById('stepName').innerText = "লস রিকভারি মোড (Break-even)";
-            document.getElementById('stepName').style.color = "red";
+
+        if (winStreak === 1) {
+            // ২য় ট্রেড = ১ম ট্রেডের আসল + ১ম ট্রেডের প্রফিট (Full Compound)
+            nextStake = baseStake + (baseStake * payoutFactor);
+            document.getElementById('stepName').innerText = "২য় ট্রেড (পূর্ণ কম্পাউন্ডিং)";
+            document.getElementById('stepName').style.color = "#22c55e";
         } else {
-            baseStake = currentBalance / 50;
-            if (winStreak === 1) {
-                nextStake = baseStake + (baseStake * payout); // ১ম উইনের পর কম্পাউন্ডিং
-                document.getElementById('stepName').innerText = "২য় ট্রেড (কম্পাউন্ডিং)";
-                document.getElementById('stepName').style.color = "green";
-            } else {
-                nextStake = baseStake;
-                document.getElementById('stepName').innerText = "১ম ট্রেড (Level " + cycle + ")";
-                document.getElementById('stepName').style.color = "#1a73e8";
-            }
+            nextStake = baseStake;
+            document.getElementById('stepName').innerText = "১ম ট্রেড (ব্যালেন্স ÷ ৫০)";
+            document.getElementById('stepName').style.color = "#38bdf8";
         }
 
-        document.getElementById('stakeDisplay').innerText = symbol + " " + nextStake.toFixed(2);
+        document.getElementById('stakeDisplay').innerText = "$" + nextStake.toFixed(2);
     }
 
     function handleWin() {
-        let amountStr = document.getElementById('stakeDisplay').innerText;
-        let amount = parseFloat(amountStr.replace(/[^\d.]/g, ''));
-        currentBalance += (amount * payout);
+        if (totalTradeCount >= 50) return;
+        
+        let payoutFactor = (parseFloat(document.getElementById('payoutInput').value) || 0) / 100;
+        let amount = parseFloat(document.getElementById('stakeDisplay').innerText.replace('$', ''));
+        
+        currentBalance += (amount * payoutFactor);
+        totalTradeCount++;
+        totalWinCount++;
+        winStreak++;
 
-        if (isRecoveryMode) {
-            isRecoveryMode = false;
-            lastLossTotal = 0;
-            document.getElementById('log').innerText = "রিকভারি সফল! লেভেলে ফিরে যান।";
+        if (winStreak === 2) {
+            winStreak = 0;
+            document.getElementById('log').innerText = "একটি স্ট্রিক সফল! (২/৬ উইন)";
         } else {
-            winStreak++;
-            if (winStreak === 2) {
-                winStreak = 0;
-                cycle++;
-                if (cycle > 5) cycle = 1; // ৫ সাইকেল শেষ হলে আবার ১ থেকে
-                document.getElementById('log').innerText = "দারুণ! সাইকেল সফল হয়েছে।";
-            } else {
-                document.getElementById('log').innerText = "১ম উইন! ২য় ট্রেডটি করুন।";
-            }
+            document.getElementById('log').innerText = "১ম উইন! ২য় ট্রেডটি প্রফিটসহ হবে।";
         }
         updateUI();
     }
 
     function handleLoss() {
-        let amountStr = document.getElementById('stakeDisplay').innerText;
-        let amount = parseFloat(amountStr.replace(/[^\d.]/g, ''));
-        currentBalance -= amount;
+        if (totalTradeCount >= 50) return;
 
-        if (!isRecoveryMode) {
-            lastLossTotal = amount;
-            isRecoveryMode = true;
-            winStreak = 0; // লস হলে স্ট্রিক রিসেট
-            document.getElementById('log').innerText = "লস হয়েছে। রিকভারি শুরু।";
-        } else {
-            lastLossTotal += amount;
-            document.getElementById('log').innerText = "আবার লস! রিকভারি অ্যামাউন্ট বেড়েছে।";
-        }
+        let amount = parseFloat(document.getElementById('stakeDisplay').innerText.replace('$', ''));
+        currentBalance -= amount;
+        
+        totalTradeCount++;
+        totalLossCount++;
+        winStreak = 0; 
+
+        document.getElementById('log').innerText = "লস! আবার ১ম ট্রেড থেকে শুরু।";
         updateUI();
     }
 
     function manualReset() {
         currentBalance = parseFloat(document.getElementById('initCap').value) || 0;
-        cycle = 1;
         winStreak = 0;
-        isRecoveryMode = false;
-        lastLossTotal = 0;
-        document.getElementById('log').innerText = "সেশন রিসেট হয়েছে।";
+        totalWinCount = 0;
+        totalLossCount = 0;
+        totalTradeCount = 0;
+        document.getElementById('log').innerText = "লক্ষ্য: ৩টি সফল স্ট্রিক (৬ উইন)";
         updateUI();
     }
 
